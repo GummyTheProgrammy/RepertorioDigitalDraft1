@@ -108,3 +108,14 @@ Para ir pro online (ex.: Supabase), reescreva **somente** o `api.js` mantendo es
 ## v7
 
 - **Visão para computador**: o app detecta o aparelho (tela ≥ 900 px + mouse) e, no PC, ocupa a janela com Repertório e Músicas lado a lado (sem abas), hover nas linhas, menu lateral mais largo e Play com margens maiores. No celular/tablet continua o layout de antes; reage ao redimensionar a janela.
+
+## v8
+
+- **Pausa** (linha fina) e **Fim do set N** (faixa preta): botões "＋ Pausa" e "＋ Fim do set" no Repertório; arrastam e removem como músicas. Não contam no Play nem no total de músicas. Numeração do "fim do set" é automática.
+- **Músicas por folha** no menu lateral (5–40, padrão 20, salvo no navegador). "Fim do set" ocupa uma linha; pausa não conta e some se cair no topo/fim da folha.
+- CSV do repertório leva os separadores como linhas `[PAUSA]` e `[FIM DO SET]` e os recria na importação.
+
+## v9
+
+- Menu ☰ → **🧹 Limpar dados e sair**: pede confirmação, apaga todos os dados do app neste navegador (bandas, músicas, repertórios, contas, ajustes, cache) e volta para o login, para recomeçar do zero. Não mexe em dados de outros sites.
+- `PROXIMA_VERSAO.md`: anotações do que vem a seguir (MIDI do pedal etc.).

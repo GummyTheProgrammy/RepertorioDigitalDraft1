@@ -196,6 +196,13 @@
   // ============================================================
   // Editor: carrega banco + repertório
   // ============================================================
+  // ---- separadores do repertório: pausa (linha fina) e "fim do set N" ----
+  function isBrk(id) { return typeof id === "string" && id.indexOf("brk:") === 0; }
+  function brkType(id) { return id.split(":")[1]; }
+  function newBrk(type) { return "brk:" + type + ":" + Math.random().toString(36).slice(2, 9); }
+  function setSongs() { return setlist.filter(function (id) { return !isBrk(id); }); }
+  function brkCsvName(type) { return type === "pause" ? "[PAUSA]" : "[FIM DO SET]"; }
+
   function selectRepertoire(rep) {
     selectMode = false; selected = {}; $("phone").classList.remove("selecting"); $("selBar").classList.add("hidden"); $("selModeBtn").textContent = "☑ Selecionar";
     currentRep = rep;
@@ -212,7 +219,7 @@
       return api.repertoires.get(rep.id);
     }).then(function (fresh) {
       currentRep = fresh;
-      setlist = fresh.songIds.filter(function (id) { return songsById[id]; });
+      setlist = fresh.songIds.filter(function (id) { return songsById[id] || isBrk(id); });
       renderSetlist();
       renderBank();
     }).catch(function (e) { setStatus("importStatus", errMsg(e), true); });
@@ -393,6 +400,14 @@
     }).catch(function (e) { setStatus("bulkStatus", errMsg(e), true); });
   });
 
+  function addBreak(type) {
+    setlist.push(newBrk(type));
+    saveSetlistToStorage(); renderSetlist();
+    var c = $("setlistList"); c.scrollTop = c.scrollHeight;
+  }
+  $("addPauseBtn").addEventListener("click", function () { addBreak("pause"); });
+  $("addEndBtn").addEventListener("click", function () { addBreak("end"); });
+
   function addToSetlist(id) {
     if (!songsById[id] || setlist.indexOf(id) !== -1) return;
     setlist.push(id);
@@ -414,15 +429,24 @@
   // ============================================================
   function renderSetlist() {
     var container = $("setlistList");
-    $("setlistCount").textContent = setlist.length + (setlist.length === 1 ? " música" : " músicas");
+    var nSongs = setSongs().length;
+    $("setlistCount").textContent = nSongs + (nSongs === 1 ? " música" : " músicas");
 
     if (!setlist.length) {
       container.innerHTML = '<p class="empty-hint">Toque numa música do banco abaixo para adicionar aqui.</p>';
       return;
     }
 
-    container.innerHTML = setlist.map(function (id, i) {
-      var s = songsById[id];
+    var songN = 0, endN = 0;
+    container.innerHTML = setlist.map(function (id) {
+      if (isBrk(id)) {
+        var t = brkType(id);
+        var label = t === "pause" ? "pausa" : "fim do set " + (++endN);
+        return '<div class="set-row set-break ' + (t === "pause" ? "is-pause" : "is-end") + '" data-id="' + escapeHtml(id) + '">' +
+          '<span class="drag-dots">⠿</span><span class="brk-label">' + escapeHtml(label) + "</span>" +
+          '<button class="remove-btn" type="button" aria-label="Remover">✕</button></div>';
+      }
+      var s = songsById[id]; var i = songN++;
       if (!s) return "";
       return (
         '<div class="set-row" data-id="' + escapeHtml(id) + '">' +
@@ -440,6 +464,10 @@
         ev.stopPropagation();
         removeFromSetlist(row.dataset.id);
       });
+      if (isBrk(row.dataset.id)) {
+        wireHoldAndTap(row, { onTap: function () {}, getSong: function () { return null; }, dragContainer: container });
+        return;
+      }
       row.querySelector(".edit-btn").addEventListener("click", function (ev) {
         ev.stopPropagation();
         openSongModal(songsById[row.dataset.id]);
@@ -652,7 +680,7 @@
   function closeSongModal() { $("songModalOverlay").classList.add("hidden"); editingSongId = null; }
   function refreshAfterSongChange() {
     return loadBank().then(function () {
-      setlist = setlist.filter(function (id) { return songsById[id]; });
+      setlist = setlist.filter(function (id) { return songsById[id] || isBrk(id); });
       renderSetlist();
       renderBank();
     });
@@ -771,7 +799,7 @@
   var playSlides = []; // [{id, part, parts, song}]
   function buildPlaySlides() {
     playSlides = [];
-    $("playTrack").innerHTML = setlist.map(function (id, i) {
+    $("playTrack").innerHTML = setSongs().map(function (id, i) {
       var s = songsById[id];
       if (!s) return "";
       var parts = playSettings.split ? splitParagraphs(s.anotacao) : [String(s.anotacao || "")];
@@ -827,7 +855,7 @@
   function updatePlayCounter() {
     if (!playSlides.length) return;
     var sl = playSlides[Math.min(playIndex(), playSlides.length - 1)];
-    var txt = (sl.song + 1) + " / " + setlist.length;
+    var txt = (sl.song + 1) + " / " + setSongs().length;
     if (sl.parts > 1) txt += " · " + (sl.part + 1) + "/" + sl.parts;
     $("playCounter").textContent = txt;
   }
@@ -857,7 +885,7 @@
     jumpToSlide(slideIndexOf(keepId, keepPart));
   }
   function openPlay(startId) {
-    if (!setlist.length) { alert("Adicione músicas ao repertório antes de dar play."); return; }
+    if (!setSongs().length) { alert("Adicione músicas ao repertório antes de dar play."); return; }
     hidePopup();
     applyPlaySettings();
     buildPlaySlides();
@@ -1197,25 +1225,28 @@
     return stripAccents(t).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "repertorio";
   }
   $("exportRepBtn").addEventListener("click", function () {
-    if (!setlist.length) { alert("O repertório está vazio. Adicione músicas antes de baixar."); return; }
+    if (!setSongs().length) { alert("O repertório está vazio. Adicione músicas antes de baixar."); return; }
     var rows = setlist.map(function (id, i) {
+      if (isBrk(id)) return [i + 1, brkCsvName(brkType(id)), "", "", "", "", "", ""];
       var s = songsById[id];
       return [i + 1, s.nome, s.bandaOriginal, s.afinacao, s.quemComeca, s.categoria, s.nacional, s.anotacao];
     });
     var csv = Papa.unparse({ fields: REP_COLUMNS, data: rows });
     downloadTextFile("repertorio_" + fileSlug(currentBand.name + " " + currentRep.titulo) + ".csv", csv);
-    toast("Repertório baixado (" + rows.length + " músicas).");
+    toast("Repertório baixado (" + setSongs().length + " músicas).");
   });
 
   function importRepertoireText(text, label) {
-    var parsed = csvTextToRows(text), rows = parsed.rows;
+    var parsed = csvTextToRows(text), allRows = parsed.rows;
+    var BRK_RE = /^\[\s*(pausa|fim do set)\s*\]$/i;
+    var rows = allRows.filter(function (r) { return !BRK_RE.test(String(r.nome || "").trim()); });
     if (!rows.length) {
       setStatus("importStatus", "Repertório não importado: nenhuma música válida (precisa da coluna Nome).", true);
       return Promise.resolve();
     }
-    if (setlist.length && !confirm("Substituir o repertório atual (" + setlist.length + " músicas) pelas " + rows.length + " do arquivo?")) return Promise.resolve();
-    var ordered = rows.map(function (r, i) { return { r: r, i: i }; });
-    if (rows.some(function (r) { return r.ordem; })) {
+    if (setlist.length && !confirm("Substituir o repertório atual (" + setSongs().length + " músicas) pelas " + rows.length + " do arquivo?")) return Promise.resolve();
+    var ordered = allRows.map(function (r, i) { return { r: r, i: i }; });
+    if (allRows.some(function (r) { return r.ordem; })) {
       ordered.sort(function (a, b) {
         var x = parseInt(a.r.ordem, 10), y = parseInt(b.r.ordem, 10);
         if (isNaN(x)) x = 1e9; if (isNaN(y)) y = 1e9;
@@ -1230,6 +1261,8 @@
         return loadBank().then(function () {
           var ids = [];
           ordered.forEach(function (o) {
+            var bm = String(o.r.nome || "").trim().match(BRK_RE);
+            if (bm) { ids.push(newBrk(/pausa/i.test(bm[1]) ? "pause" : "end")); return; }
             var ex = findExisting(o.r);
             if (ex && ids.indexOf(ex.id) === -1) ids.push(ex.id);
           });
@@ -1238,7 +1271,7 @@
           renderSetlist();
           renderBank();
           setView("setlist");
-          var msg = label + ": repertório com " + ids.length + " música(s) (" + summaryMsg(res) + ").";
+          var msg = label + ": repertório com " + ids.filter(function (x) { return !isBrk(x); }).length + " música(s) (" + summaryMsg(res) + ").";
           setStatus("importStatus", msg);
           toast("Repertório importado (" + ids.length + ").");
         });
@@ -1290,7 +1323,20 @@
   const COMENT_MAX_MM = 36;
   const NAME_LS_MM = 0.35;
   const COMENT_LS_MM = 0.45;
-  const PER_PAGE = 20;
+  const PER_PAGE_KEY = "repertorio-digital:perpage:v1";
+  function getPerPage() {
+    var v = parseInt($("perPage").value, 10);
+    return isNaN(v) ? 20 : Math.max(5, Math.min(40, v));
+  }
+  (function initPerPage() {
+    var v = 20;
+    try { v = parseInt(localStorage.getItem(PER_PAGE_KEY), 10) || 20; } catch (e) { /* ignore */ }
+    $("perPage").value = Math.max(5, Math.min(40, v));
+    $("perPage").addEventListener("change", function () {
+      $("perPage").value = getPerPage();
+      try { localStorage.setItem(PER_PAGE_KEY, String(getPerPage())); } catch (e) { /* ignore */ }
+    });
+  })();
 
   const STAR_SVG = '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">' +
     '<g fill="none" stroke="#000" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">' +
@@ -1322,15 +1368,30 @@
   function buildPrintSheets() {
     const titulo = document.getElementById("tituloInput").value;
     const { main, sub } = splitTitle(titulo);
-    const list = setlist.map(function (id) { return songsById[id]; }).filter(Boolean);
+    const PER_PAGE = getPerPage();
+    // itens: músicas, "fim do set N" (ocupam uma linha cheia) e pausas (linha fina, não contam)
+    const items = []; let songN = 0, endN = 0;
+    setlist.forEach(function (id) {
+      if (isBrk(id)) { items.push(brkType(id) === "pause" ? { t: "pause" } : { t: "end", n: ++endN }); }
+      else if (songsById[id]) items.push({ t: "song", n: ++songN, s: songsById[id] });
+    });
+    const pages = [[]]; let slots = 0;
+    items.forEach(function (it) {
+      const cost = it.t === "pause" ? 0 : 1;
+      if (cost && slots >= PER_PAGE) { pages.push([]); slots = 0; }
+      const cur = pages[pages.length - 1];
+      if (it.t === "pause" && !cur.length) return; // pausa no topo da folha não faz sentido
+      cur.push(it); slots += cost;
+    });
+    pages.forEach(function (pg) { while (pg.length && pg[pg.length - 1].t === "pause") pg.pop(); });
 
-    const pages = [];
-    for (let i = 0; i < list.length; i += PER_PAGE) pages.push(list.slice(i, i + PER_PAGE));
-    if (!pages.length) pages.push([]);
-
-    const html = pages.map(function (pageSongs, idx) {
+    const html = pages.map(function (pageItems, idx) {
       const label = "PÁGINA " + (idx + 1) + " DE " + pages.length;
-      const rows = pageSongs.map(function (s, i) { return printRowHtml(idx * PER_PAGE + i + 1, s); }).join("\n");
+      const rows = pageItems.map(function (it) {
+        if (it.t === "pause") return '<div class="p-pause"><span></span></div>';
+        if (it.t === "end") return '<div class="p-end"><span>FIM DO SET ' + it.n + "</span></div>";
+        return printRowHtml(it.n, it.s);
+      }).join("\n");
       return (
         '<div class="sheet"><div class="p-header">' + STAR_SVG +
         '<div class="p-header-text"><div class="p-band">' + escapeHtml(main) + '</div>' +
@@ -1411,6 +1472,12 @@
         });
       }
 
+      sheet.querySelectorAll(".p-end").forEach(function (box) {
+        const sp = box.firstElementChild;
+        sp.style.fontSize = Math.min(box.clientHeight * 0.6, 14 * MM_TO_PX) + "px";
+        shrinkToFit(sp, function () { return box.clientWidth; });
+      });
+
       [sheet.querySelector(".p-band"), sheet.querySelector(".p-set")].forEach(function (el) {
         if (!el) return;
         const headerText = el.closest(".p-header-text");
@@ -1419,8 +1486,22 @@
     });
   }
 
+  // ---- começar do zero: apaga TODOS os dados locais do app e sai ----
+  $("resetAppBtn").addEventListener("click", function () {
+    if (!confirm("Apagar todos os dados do app neste navegador?\n\nBandas, músicas, repertórios, contas e ajustes serão removidos e você será desconectado. Não dá para desfazer.\n\nDica: baixe o repertório em CSV antes, se quiser guardar.")) return;
+    try {
+      Object.keys(localStorage).filter(function (k) { return k.indexOf("repertorio-digital:") === 0; })
+        .forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) { /* ignore */ }
+    try { sessionStorage.clear(); } catch (e) { /* ignore */ }
+    var jobs = [];
+    try { if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) { /* ignore */ }
+    try { if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) { /* ignore */ }
+    Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+  });
+
   document.getElementById("printBtn").addEventListener("click", function () {
-    if (!setlist.length) {
+    if (!setSongs().length) {
       alert("Adicione ao menos uma música ao repertório antes de imprimir.");
       return;
     }

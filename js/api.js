@@ -317,7 +317,7 @@
         var valid = {};
         read("songs", []).forEach(function (s) { if (s.bandId === r.bandId) valid[s.id] = true; });
         var seen = {};
-        r.songIds = (ids || []).filter(function (x) { if (!valid[x] || seen[x]) return false; seen[x] = true; return true; });
+        r.songIds = (ids || []).filter(function (x) { if ((!valid[x] && !/^brk:(pause|end):/.test(String(x))) || seen[x]) return false; seen[x] = true; return true; });
         write("repertoires", read("repertoires", []).map(function (x) { return x.id === id ? r : x; }));
         return clone(r);
       });

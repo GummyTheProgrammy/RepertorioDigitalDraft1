@@ -98,6 +98,10 @@
           <button type="button" class="play-btn" id="playBtn">▶ Play</button>
         </span>
       </header>
+      <div class="set-tools">
+        <button type="button" class="mini-tool" id="addPauseBtn">＋ Pausa</button>
+        <button type="button" class="mini-tool" id="addEndBtn">＋ Fim do set</button>
+      </div>
       <div class="setlist-list" id="setlistList"></div>
     </section>
 
@@ -142,7 +146,11 @@
         <input type="file" id="repCsvInput" accept=".csv,text/csv">
         <button type="button" class="drawer-item" id="exportRepBtn">💾 Baixar repertório (CSV)</button>
         <input type="text" id="tituloInput" placeholder="Título da impressão">
+        <label class="drawer-field" for="perPage"><span>Músicas por folha</span><input type="number" id="perPage" min="5" max="40" step="1" value="20" inputmode="numeric"></label>
         <button type="button" class="drawer-item primary" id="printBtn">🖨️ Imprimir</button>
+
+        <div class="drawer-title">Dados do app</div>
+        <button type="button" class="drawer-item danger" id="resetAppBtn">🧹 Limpar dados e sair</button>
 
         <div class="import-status" id="importStatus"></div>
       </div>
