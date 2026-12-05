@@ -867,3 +867,13 @@ html[data-device="mobile"] .play-slide .ps-chips,
 html[data-device="mobile"] .play-slide .ps-actions { margin-left: 12px; margin-right: 12px; }
 html[data-device="mobile"] .play-slide .ps-note { width: 100%; border-left: 0; border-right: 0; border-radius: 0; padding: 12px 12px; }
 html[data-device="mobile"] .play-slide .ps-edit { width: 100%; border-left: 0; border-right: 0; border-radius: 0; }
+
+/* ---------------- v11: QR Code ---------------- */
+.qr-modal { text-align: center; }
+.qr-box { background: #fff; border-radius: 12px; padding: 8px; margin: 8px auto; max-width: 100%; display: flex; justify-content: center; }
+.qr-box canvas { width: min(100%, 420px); height: auto; image-rendering: pixelated; display: block; }
+.qr-box video { width: 100%; max-height: 50vh; border-radius: 8px; background: #000; }
+.pending-banner { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #2a1215; border-bottom: 1px solid var(--accent); font-size: 13px; }
+.pending-banner span { flex: 1; }
+.pending-banner.hidden { display: none; }
+#qrImageInput { display: none; }

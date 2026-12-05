@@ -47,6 +47,7 @@
 
   <!-- ===== Bandas ===== -->
   <section class="screen hidden" id="screenBands">
+    <div class="pending-banner hidden" data-pending><span></span><button type="button" class="link-btn" data-pending-x aria-label="Descartar">✕</button></div>
     <header class="top-bar">
       <h1 id="bandsHello">Suas bandas</h1>
       <button type="button" class="link-btn" id="logoutBtn">Sair</button>
@@ -63,6 +64,7 @@
 
   <!-- ===== Repertórios da banda ===== -->
   <section class="screen hidden" id="screenReps">
+    <div class="pending-banner hidden" data-pending><span></span><button type="button" class="link-btn" data-pending-x aria-label="Descartar">✕</button></div>
     <header class="top-bar">
       <button type="button" class="link-btn" id="backToBandsBtn">‹ Bandas</button>
       <h1 id="repsBandName"></h1>
@@ -145,6 +147,10 @@
         <label class="drawer-item" for="repCsvInput">📂 Importar repertório (CSV)</label>
         <input type="file" id="repCsvInput" accept=".csv,text/csv">
         <button type="button" class="drawer-item" id="exportRepBtn">💾 Baixar repertório (CSV)</button>
+        <button type="button" class="drawer-item" id="qrExportBtn">🔳 Exportar por QR Code</button>
+        <button type="button" class="drawer-item" id="qrScanBtn">📷 Importar por QR Code (câmera)</button>
+        <label class="drawer-item" for="qrImageInput">🖼️ Importar QR Code de uma imagem</label>
+        <input type="file" id="qrImageInput" accept="image/*">
         <input type="text" id="tituloInput" placeholder="Título da impressão">
         <label class="drawer-field" for="perPage"><span>Músicas por folha</span><input type="number" id="perPage" min="5" max="40" step="1" value="20" inputmode="numeric"></label>
         <button type="button" class="drawer-item primary" id="printBtn">🖨️ Imprimir</button>
@@ -209,6 +215,31 @@
         <button type="button" class="btn" id="dupCancel">Cancelar</button>
         <button type="button" class="btn primary" id="dupApply">Aplicar</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ===== QR Code do repertório ===== -->
+  <div class="modal-overlay hidden" id="qrOverlay">
+    <div class="modal qr-modal">
+      <h2 id="qrTitle">QR Code do repertório</h2>
+      <p class="dup-sub" id="qrInfo"></p>
+      <div class="qr-box"><canvas id="qrCanvas" width="10" height="10"></canvas></div>
+      <p class="dup-sub">Aponte a câmera do outro celular para este QR. Anotações não vão no QR.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="qrCopyBtn">Copiar link</button>
+        <button type="button" class="btn" id="qrDownloadBtn">Baixar PNG</button>
+        <button type="button" class="btn primary" id="qrCloseBtn">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Leitor de QR Code (câmera) ===== -->
+  <div class="modal-overlay hidden" id="qrScanOverlay">
+    <div class="modal qr-modal">
+      <h2>Escanear QR Code</h2>
+      <div class="qr-box"><video id="qrVideo" playsinline muted></video></div>
+      <p class="dup-sub" id="qrScanMsg">Aponte a câmera para o QR Code do repertório.</p>
+      <div class="modal-actions"><button type="button" class="btn" id="qrScanCancel">Cancelar</button></div>
     </div>
   </div>
 
@@ -283,6 +314,9 @@
 
 <script src="js/csv-schema.js"></script>
 <script src="js/markdown.js"></script>
+<script src="js/vendor/qrcode.js"></script>
+<script src="js/vendor/jsQR.js"></script>
+<script src="js/qr-share.js"></script>
 <script src="js/api.js"></script>
 <script src="js/app.js"></script>
 </body>

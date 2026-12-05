@@ -126,3 +126,12 @@ Para ir pro online (ex.: Supabase), reescreva **somente** o `api.js` mantendo es
 - **Celular:** a caixa da anotação ocupa 100% da largura da tela.
 - **Descartar edição:** fechar o modal de música (Cancelar, Esc ou clique fora) pergunta "Descartar esta música?" / "Cancelar a edição?" quando há alterações; modal vazio ou sem mudanças fecha direto. Salvar não pergunta. Edição em massa também.
 - `midi-test.html` + `TESTE_MIDI.md`: ferramenta e passo a passo para testar o pedal Chocolate (versão B).
+
+## v11
+
+- **QR Code do repertório** (menu ☰ → Repertório atual):
+  - **🔳 Exportar por QR Code**: gera o QR do repertório aberto (músicas, ordem, pausas e fim do set; **sem anotações**), com "Copiar link" e "Baixar PNG".
+  - **📷 Importar por QR Code (câmera)** e **🖼️ Importar QR Code de uma imagem**.
+  - Também dá para ler com a câmera normal do celular: o QR é um link do app (`...#rep=dados`); ao abrir, o app guarda o repertório recebido e oferece importar assim que você abrir um repertório (aparece um aviso nas telas de bandas e repertórios). A importação usa o fluxo normal (confirma substituição, resolve duplicadas).
+  - Os dados vão no fragmento do link (depois do `#`), então não passam por servidor. Tamanho: ~40 músicas ≈ 1.200 caracteres; o limite é ~2.850 (se passar, o app avisa e sugere o CSV).
+  - Bibliotecas locais em `js/vendor/` (qrcode-generator, MIT; jsQR, Apache-2.0). A câmera exige HTTPS (GitHub Pages) ou localhost.

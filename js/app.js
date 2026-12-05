@@ -222,6 +222,7 @@
       setlist = fresh.songIds.filter(function (id) { return songsById[id] || isBrk(id); });
       renderSetlist();
       renderBank();
+      setTimeout(offerPendingImport, 150);
     }).catch(function (e) { setStatus("importStatus", errMsg(e), true); });
   }
   $("tituloInput").addEventListener("input", function () { titleEdited = true; });
@@ -1583,6 +1584,138 @@
     if (!ev.target.closest(".bank-row, .set-row, .popup")) hidePopup();
   });
 
+  // ============================================================
+  // QR Code: exportar / importar repertório (sem anotações)
+  // ============================================================
+  var pendingQr = null; // { title, csv, count } aguardando um repertório de destino
+
+  function updatePendingBanner() {
+    each("[data-pending]", function (b) {
+      b.classList.toggle("hidden", !pendingQr);
+      if (pendingQr) b.firstElementChild.textContent = '📥 Repertório "' + pendingQr.title + '" (' + pendingQr.count + ' músicas) recebido por QR Code. Abra um repertório para importar.';
+    });
+  }
+  each("[data-pending-x]", function (b) { b.addEventListener("click", function () { clearPending(); }); });
+  function clearPending() {
+    pendingQr = null; updatePendingBanner();
+    if (/[#&]rep=/.test(location.hash)) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ignore */ } }
+  }
+  function offerPendingImport() {
+    if (!pendingQr || !currentRep || $("screenEditor").classList.contains("hidden")) return;
+    var p = pendingQr;
+    if (!confirm('Importar "' + p.title + '" (' + p.count + ' músicas, sem anotações) em "' + currentBand.name + " · " + currentRep.titulo + '"?')) { clearPending(); return; }
+    clearPending();
+    importRepertoireText(p.csv, "QR Code");
+  }
+  // recebe link/payload lido de um QR; guarda e importa quando houver repertório aberto
+  function acceptQrText(text) {
+    var payload = window.QrShare.extractPayload(text);
+    if (!payload) { toast("Esse QR Code não é de um repertório deste app."); return Promise.resolve(false); }
+    return window.QrShare.decode(payload).then(function (obj) {
+      var count = window.QrShare.countSongs(obj);
+      if (!count) throw new Error("O QR Code não tem músicas.");
+      pendingQr = { title: obj.t || "Repertório", csv: window.QrShare.toCsv(obj), count: count };
+      updatePendingBanner();
+      if (currentRep && !$("screenEditor").classList.contains("hidden")) offerPendingImport();
+      else toast("QR lido: " + count + " músicas. Abra um repertório para importar.");
+      return true;
+    }).catch(function (e) { toast("Não consegui ler o QR: " + (e && e.message || e)); return false; });
+  }
+  function checkHashImport() {
+    if (/[#&]rep=/.test(location.hash)) acceptQrText(location.hash);
+  }
+  window.addEventListener("hashchange", checkHashImport);
+
+  // --- exportar ---
+  var qrLink = "";
+  function closeQr() { $("qrOverlay").classList.add("hidden"); }
+  $("qrExportBtn").addEventListener("click", function () {
+    if (!setSongs().length) { alert("O repertório está vazio. Adicione músicas antes de gerar o QR Code."); return; }
+    var items = setlist.map(function (id) {
+      if (isBrk(id)) return { t: brkType(id) === "pause" ? "pause" : "end" };
+      return Object.assign({ t: "song" }, songsById[id]);
+    });
+    var obj = window.QrShare.build(currentRep.titulo, items);
+    window.QrShare.encode(obj).then(function (payload) {
+      qrLink = location.href.split("#")[0] + "#rep=" + payload;
+      var qr = window.QrShare.makeQr(qrLink);
+      if (!qr) { alert("Este repertório é grande demais para um único QR Code (" + qrLink.length + " caracteres). Divida em repertórios menores ou use o CSV."); return; }
+      window.QrShare.drawQr(qr, $("qrCanvas"), 720);
+      $("qrTitle").textContent = currentRep.titulo;
+      $("qrInfo").textContent = window.QrShare.countSongs(obj) + " músicas · " + qrLink.length + " caracteres";
+      setDrawer(false);
+      $("qrOverlay").classList.remove("hidden");
+    });
+  });
+  $("qrCloseBtn").addEventListener("click", closeQr);
+  $("qrOverlay").addEventListener("click", function (ev) { if (ev.target === $("qrOverlay")) closeQr(); });
+  $("qrCopyBtn").addEventListener("click", function () {
+    function ok() { toast("Link copiado."); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(qrLink).then(ok, function () { prompt("Copie o link:", qrLink); });
+    else prompt("Copie o link:", qrLink);
+  });
+  $("qrDownloadBtn").addEventListener("click", function () {
+    var a = document.createElement("a");
+    a.href = $("qrCanvas").toDataURL("image/png");
+    a.download = (currentRep.titulo || "repertorio").replace(/[\\/:*?"<>|]+/g, "_") + "-qr.png";
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+
+  // --- importar: imagem ---
+  $("qrImageInput").addEventListener("change", function (ev) {
+    var file = ev.target.files && ev.target.files[0], input = ev.target;
+    if (!file) return;
+    var img = new Image(), url = URL.createObjectURL(file);
+    img.onload = function () {
+      var c = document.createElement("canvas"), max = 1600, k = Math.min(1, max / Math.max(img.width, img.height));
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); input.value = "";
+      var text = window.QrShare.scanCanvas(c);
+      setDrawer(false);
+      if (!text) { toast("Não encontrei um QR Code nessa imagem."); return; }
+      acceptQrText(text);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); input.value = ""; toast("Não consegui abrir a imagem."); };
+    img.src = url;
+  });
+
+  // --- importar: câmera ---
+  var scanStream = null, scanTimer = null;
+  function stopScan() {
+    clearTimeout(scanTimer); scanTimer = null;
+    if (scanStream) { scanStream.getTracks().forEach(function (t) { t.stop(); }); scanStream = null; }
+    $("qrVideo").srcObject = null;
+    $("qrScanOverlay").classList.add("hidden");
+  }
+  $("qrScanCancel").addEventListener("click", stopScan);
+  $("qrScanBtn").addEventListener("click", function () {
+    setDrawer(false);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) {
+      alert("A câmera só funciona em HTTPS (ou localhost). Use a câmera do celular para ler o QR, ou importe uma imagem.");
+      return;
+    }
+    $("qrScanMsg").textContent = "Aponte a câmera para o QR Code do repertório.";
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }).then(function (stream) {
+      scanStream = stream;
+      var v = $("qrVideo"); v.srcObject = stream; v.play();
+      $("qrScanOverlay").classList.remove("hidden");
+      var c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
+      (function tick() {
+        if (!scanStream) return;
+        if (v.videoWidth) {
+          var k = Math.min(1, 900 / v.videoWidth);
+          c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+          g.drawImage(v, 0, 0, c.width, c.height);
+          var text = window.QrShare.scanCanvas(c);
+          if (text && window.QrShare.extractPayload(text)) { stopScan(); acceptQrText(text); return; }
+          if (text) $("qrScanMsg").textContent = "Esse QR não é de um repertório deste app.";
+        }
+        scanTimer = setTimeout(tick, 150);
+      })();
+    }).catch(function (e) { alert("Não consegui acessar a câmera (" + (e && e.name || e) + "). Permita o acesso à câmera no navegador."); });
+  });
+
   function boot() {
     api.auth.me().then(function (u) {
       if (u) { enterBandsScreen(u); }
@@ -1590,4 +1723,5 @@
     });
   }
   boot();
+  checkHashImport();
 })();
