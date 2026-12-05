@@ -810,7 +810,7 @@ html[data-device="desktop"] .bank-row:hover, html[data-device="desktop"] .set-ro
 html[data-device="desktop"] .drawer { width: 340px; max-width: 340px; }
 html[data-device="desktop"] .modal-overlay .modal { max-width: 560px; margin: auto; }
 html[data-device="desktop"] .dup-modal { max-width: 760px !important; }
-html[data-device="desktop"] .play-slide { padding: 24px max(24px, calc((100% - 960px) / 2)) 24px; }
+html[data-device="desktop"] .play-slide { padding: 24px max(24px, calc((100% - 960px) / 2)) 80px; } /* 80px: área do HUD (não fica nada embaixo dele) */
 html[data-device="desktop"] .play-settings { max-width: 520px; margin: 0 auto; width: 100%; }
 
 /* ---------------- v8: pausa, fim do set, músicas por folha ---------------- */
@@ -834,3 +834,36 @@ html[data-device="desktop"] .play-settings { max-width: 520px; margin: 0 auto; w
 /* v9: botão de limpar dados */
 .drawer-item.danger { border-color: var(--accent); color: #ff6b70; }
 .drawer-item.danger:active { background: rgba(216,31,38,0.3); }
+
+
+/* ---------------- v10: modo show — título numa linha, HUD no rodapé por cima ---------------- */
+.play-hud {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; flex-direction: column;
+  opacity: 0; pointer-events: none; transform: translateY(6px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.play-hud.show { opacity: 1; pointer-events: auto; transform: none; }
+.play-hud .play-bar {
+  border-bottom: 0; border-top: 1px solid var(--border); background: rgba(10, 11, 14, 0.94);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+}
+.play-hud .play-settings { border-bottom: 0; border-top: 1px solid var(--border); background: rgba(10, 11, 14, 0.97); }
+.play-track { flex: 1 1 auto; }
+.ps-title {
+  margin: 0; display: flex; align-items: baseline; gap: 0.3em; min-width: 0; white-space: nowrap;
+  font-family: 'Anton', sans-serif; font-weight: 400; font-size: 30px; line-height: 1.1; text-transform: uppercase;
+}
+.ps-title .ps-n { color: var(--accent); flex: 0 0 auto; }
+.ps-title .ps-sep { color: var(--muted); flex: 0 0 auto; }
+.ps-title .ps-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: inherit; line-height: inherit; }
+.ps-title .ps-part { flex: 0 0 auto; margin-left: auto; padding-left: 8px; font-family: 'Bebas Neue', sans-serif; font-size: 16px; color: var(--muted); letter-spacing: 0.06em; }
+
+/* celular: anotação ocupa 100% da largura da tela */
+html[data-device="mobile"] .play-slide { padding: 12px 0 14px 0; }
+html[data-device="mobile"] .play-slide .ps-title,
+html[data-device="mobile"] .play-slide .ps-band,
+html[data-device="mobile"] .play-slide .ps-chips,
+html[data-device="mobile"] .play-slide .ps-actions { margin-left: 12px; margin-right: 12px; }
+html[data-device="mobile"] .play-slide .ps-note { width: 100%; border-left: 0; border-right: 0; border-radius: 0; padding: 12px 12px; }
+html[data-device="mobile"] .play-slide .ps-edit { width: 100%; border-left: 0; border-right: 0; border-radius: 0; }

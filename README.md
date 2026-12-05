@@ -118,4 +118,11 @@ Para ir pro online (ex.: Supabase), reescreva **somente** o `api.js` mantendo es
 ## v9
 
 - Menu ☰ → **🧹 Limpar dados e sair**: pede confirmação, apaga todos os dados do app neste navegador (bandas, músicas, repertórios, contas, ajustes, cache) e volta para o login, para recomeçar do zero. Não mexe em dados de outros sites.
-- `PROXIMA_VERSAO.md`: anotações do que vem a seguir (MIDI do pedal etc.).
+- `PROXIMA_VERSAO_B.md`: anotações do que vem a seguir (MIDI do pedal etc.).
+
+## v10
+
+- **Modo show (Play):** título em uma linha só, "01 - Nome", com reticências se não couber (nunca quebra linha). Os controles (anterior, n/total, tamanho da letra, próxima, sair) viraram um **HUD no rodapé, por cima do conteúdo**: no PC aparece ao passar o mouse na faixa de baixo e some sozinho (fade) depois de ~3 s; no celular aparece com um toque na tela (toque de novo esconde), como no YouTube. Não desloca nada. Aberto, o painel de ajustes (Aa) mantém o HUD visível.
+- **Celular:** a caixa da anotação ocupa 100% da largura da tela.
+- **Descartar edição:** fechar o modal de música (Cancelar, Esc ou clique fora) pergunta "Descartar esta música?" / "Cancelar a edição?" quando há alterações; modal vazio ou sem mudanças fecha direto. Salvar não pergunta. Edição em massa também.
+- `midi-test.html` + `TESTE_MIDI.md`: ferramenta e passo a passo para testar o pedal Chocolate (versão B).

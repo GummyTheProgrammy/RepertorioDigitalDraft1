@@ -159,13 +159,9 @@
 
   <!-- ===== Modo Play: um slide por música, rolagem lateral ===== -->
   <section class="play-screen hidden" id="playScreen">
-    <header class="play-bar">
-      <button type="button" class="play-nav" id="playPrev" aria-label="Anterior">‹</button>
-      <span class="play-counter" id="playCounter">1 / 1</span>
-      <button type="button" class="play-nav" id="playNext" aria-label="Próxima">›</button>
-      <button type="button" class="play-nav play-gear" id="playSettingsBtn" aria-label="Ajustes do Play" aria-expanded="false">Aa</button>
-      <button type="button" class="play-close" id="playClose" aria-label="Fechar">✕</button>
-    </header>
+    <div class="play-track" id="playTrack"></div>
+    <!-- HUD: camada por cima (rodapé), aparece/some sem mexer no resto -->
+    <div class="play-hud" id="playHud">
     <div class="play-settings hidden" id="playSettings">
       <div class="ps-set-row">
         <span class="ps-set-label">Tamanho da letra</span>
@@ -189,7 +185,14 @@
         </select>
       </div>
     </div>
-    <div class="play-track" id="playTrack"></div>
+    <header class="play-bar">
+      <button type="button" class="play-nav" id="playPrev" aria-label="Anterior">‹</button>
+      <span class="play-counter" id="playCounter">1 / 1</span>
+      <button type="button" class="play-nav" id="playNext" aria-label="Próxima">›</button>
+      <button type="button" class="play-nav play-gear" id="playSettingsBtn" aria-label="Ajustes do Play" aria-expanded="false">Aa</button>
+      <button type="button" class="play-close" id="playClose" aria-label="Fechar">✕</button>
+    </header>
+    </div>
   </section>
 
   <!-- ===== Importação: músicas duplicadas (manter / sobrepor / comparar) ===== -->

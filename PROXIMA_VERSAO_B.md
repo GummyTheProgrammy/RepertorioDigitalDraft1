@@ -1,6 +1,6 @@
-# Repertório Digital — anotações da próxima versão
+# Repertório Digital — Próxima versão B (MIDI + adiados)
 
-Última versão entregue: **v9** (limpar dados e sair, pausa/fim do set, músicas por folha, visão desktop, markdown, ações em massa).
+Versão A (modo show, descartar edição) já entregue na v10. Esta é a versão B.
 
 ## 1. Controle por pedal MIDI (M-Vave Chocolate) — NÃO implementar ainda
 

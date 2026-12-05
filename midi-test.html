@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teste MIDI — Chocolate</title>
+<style>
+  :root { --bg:#0b0c10; --panel:#14161c; --line:#2a2d36; --text:#eef0f4; --muted:#9aa0ae; --accent:#d81f26; --ok:#3ecf6e; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 system-ui,Segoe UI,Roboto,sans-serif; padding:16px; max-width:900px; margin-inline:auto; }
+  h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:14px; margin:0 0 8px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+  p.sub { color:var(--muted); margin:0 0 14px; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:12px; }
+  button { background:#1d2029; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font:inherit; font-weight:700; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); }
+  button:disabled { opacity:.45; cursor:default; }
+  button.armed { outline:2px solid #ffcc00; }
+  button.done { border-color:var(--ok); color:var(--ok); }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .pill { display:inline-block; padding:2px 10px; border-radius:999px; border:1px solid var(--line); font-size:12px; color:var(--muted); }
+  .pill.ok { border-color:var(--ok); color:var(--ok); } .pill.bad { border-color:var(--accent); color:#ff6b70; }
+  table { width:100%; border-collapse:collapse; font:13px ui-monospace,Menlo,Consolas,monospace; }
+  th, td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--muted); font-weight:600; }
+  .scroll { max-height:300px; overflow:auto; }
+  .big { font:700 28px ui-monospace,Menlo,Consolas,monospace; min-height:40px; }
+  textarea { width:100%; min-height:160px; background:#0b0c10; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:12px ui-monospace,Menlo,Consolas,monospace; }
+  label.chk { display:inline-flex; gap:6px; align-items:center; color:var(--muted); font-size:13px; }
+  .muted { color:var(--muted); }
+</style>
+</head>
+<body>
+<h1>🎹 Teste MIDI — M-Vave Chocolate</h1>
+<p class="sub">Página avulsa só para descobrir o que cada botão (A, B, C, D) envia. Nada é salvo nem enviado para a internet.</p>
+
+<section>
+  <h2>1. Ambiente</h2>
+  <div id="env" class="muted"></div>
+  <div class="row" style="margin-top:10px">
+    <button class="primary" id="btnStart">Ativar MIDI</button>
+    <span id="status" class="pill">aguardando</span>
+  </div>
+</section>
+
+<section>
+  <h2>2. Dispositivos detectados</h2>
+  <div id="devices" class="muted">Nenhum ainda. Ligue o pedal e clique em "Ativar MIDI".</div>
+</section>
+
+<section>
+  <h2>3. Aperte os botões</h2>
+  <div class="big" id="last">—</div>
+  <div class="row" style="margin:8px 0">
+    <span class="muted">Modo guiado (opcional): clique no botão da tela e, em seguida, aperte aquele botão no pedal.</span>
+  </div>
+  <div class="row" id="guided">
+    <button data-k="A">Gravar A</button><button data-k="B">Gravar B</button>
+    <button data-k="C">Gravar C</button><button data-k="D">Gravar D</button>
+  </div>
+</section>
+
+<section>
+  <h2>4. Resumo por mensagem</h2>
+  <div class="scroll"><table><thead><tr><th>Mensagem</th><th>Tipo</th><th>Canal</th><th>Dado 1</th><th>Dado 2</th><th>Vezes</th></tr></thead><tbody id="summary"></tbody></table></div>
+</section>
+
+<section>
+  <h2>5. Registro (mais recentes em cima)</h2>
+  <div class="row" style="margin-bottom:8px">
+    <label class="chk"><input type="checkbox" id="ignoreClock" checked> ignorar relógio/ping (F8, FE)</label>
+    <button id="btnClear">Limpar</button>
+  </div>
+  <div class="scroll"><table><thead><tr><th>Hora</th><th>Dispositivo</th><th>Bytes (hex)</th><th>Leitura</th></tr></thead><tbody id="log"></tbody></table></div>
+</section>
+
+<section>
+  <h2>6. Relatório para colar no chat</h2>
+  <div class="row" style="margin-bottom:8px">
+    <button class="primary" id="btnReport">Gerar e copiar relatório</button>
+    <span id="copied" class="pill" style="display:none">copiado!</span>
+  </div>
+  <textarea id="report" readonly placeholder="Aqui aparece o relatório."></textarea>
+</section>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var access = null, logRows = [], summary = {}, guided = { armed: null, until: 0, data: {}, items: [] };
+  var NOTE = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+  function noteName(n) { return NOTE[n % 12] + (Math.floor(n / 12) - 1); }
+  function hex(b) { return Array.prototype.map.call(b, function (x) { return ("0" + x.toString(16)).slice(-2).toUpperCase(); }).join(" "); }
+
+  function decode(d) {
+    var s = d[0], t = s & 0xF0, ch = (s & 0x0F) + 1, a = d[1], b = d[2];
+    if (s >= 0xF0) {
+      var sys = { 0xF8: "Clock", 0xFA: "Start", 0xFB: "Continue", 0xFC: "Stop", 0xFE: "Active Sensing", 0xFF: "Reset", 0xF0: "SysEx" };
+      return { type: sys[s] || "Sistema 0x" + s.toString(16), ch: "", a: "", b: "", text: sys[s] || "Sistema" };
+    }
+    if (t === 0x90 && b === 0) return { type: "Note Off (vel 0)", ch: ch, a: a, b: b, text: "Note Off canal " + ch + " nota " + a + " (" + noteName(a) + ")" };
+    if (t === 0x90) return { type: "Note On", ch: ch, a: a, b: b, text: "Note On canal " + ch + " nota " + a + " (" + noteName(a) + ") vel " + b };
+    if (t === 0x80) return { type: "Note Off", ch: ch, a: a, b: b, text: "Note Off canal " + ch + " nota " + a + " (" + noteName(a) + ")" };
+    if (t === 0xB0) return { type: "Control Change", ch: ch, a: a, b: b, text: "CC canal " + ch + " controle " + a + " valor " + b };
+    if (t === 0xC0) return { type: "Program Change", ch: ch, a: a, b: "", text: "Program Change canal " + ch + " programa " + a };
+    if (t === 0xE0) return { type: "Pitch Bend", ch: ch, a: a, b: b, text: "Pitch Bend canal " + ch + " valor " + (a + b * 128) };
+    if (t === 0xA0) return { type: "Aftertouch (nota)", ch: ch, a: a, b: b, text: "Poly Aftertouch canal " + ch };
+    if (t === 0xD0) return { type: "Aftertouch (canal)", ch: ch, a: a, b: "", text: "Channel Aftertouch canal " + ch };
+    return { type: "Desconhecido", ch: "", a: "", b: "", text: "?" };
+  }
+
+  // ---------- ambiente ----------
+  function env() {
+    var ok = !!navigator.requestMIDIAccess, sec = window.isSecureContext;
+    $("env").innerHTML =
+      "Navegador: <b>" + navigator.userAgent.replace(/</g, "&lt;") + "</b><br>" +
+      "Web MIDI: " + (ok ? '<span class="pill ok">suportado</span>' : '<span class="pill bad">NÃO suportado neste navegador</span>') + " &nbsp; " +
+      "Contexto seguro (https/localhost): " + (sec ? '<span class="pill ok">sim</span>' : '<span class="pill bad">não — o MIDI não funciona</span>');
+    if (!ok) $("btnStart").disabled = true;
+  }
+  env();
+
+  function setStatus(txt, cls) { var e = $("status"); e.textContent = txt; e.className = "pill " + (cls || ""); }
+
+  function renderDevices() {
+    if (!access) return;
+    var ins = [], outs = [];
+    access.inputs.forEach(function (p) { ins.push(p); });
+    access.outputs.forEach(function (p) { outs.push(p); });
+    if (!ins.length) { $("devices").innerHTML = '<span class="pill bad">nenhuma entrada MIDI</span> Ligue o pedal (USB ou Bluetooth pareado no sistema) e atualize.'; return; }
+    $("devices").innerHTML = ins.map(function (p) {
+      return '<div>🎛️ <b>' + (p.name || "?").replace(/</g, "&lt;") + '</b> <span class="muted">(' + (p.manufacturer || "fabricante?") + ")</span> " +
+        '<span class="pill ' + (p.state === "connected" ? "ok" : "bad") + '">' + p.state + "</span> " +
+        '<span class="pill">' + p.connection + "</span></div>";
+    }).join("") + '<div class="muted" style="margin-top:6px">Saídas: ' + (outs.length ? outs.map(function (p) { return p.name; }).join(", ") : "nenhuma") + "</div>";
+  }
+
+  function attach() {
+    access.inputs.forEach(function (p) { p.onmidimessage = onMsg; });
+    renderDevices();
+  }
+
+  $("btnStart").addEventListener("click", function () {
+    setStatus("pedindo permissão…");
+    navigator.requestMIDIAccess({ sysex: false }).then(function (a) {
+      access = a; setStatus("MIDI ativo", "ok");
+      a.onstatechange = function () { attach(); };
+      attach();
+    }).catch(function (e) { setStatus("erro: " + (e && e.name || e), "bad"); });
+  });
+
+  // ---------- mensagens ----------
+  function onMsg(ev) {
+    var d = ev.data; if (!d || !d.length) return;
+    var isNoise = d[0] === 0xF8 || d[0] === 0xFE;
+    if (isNoise && $("ignoreClock").checked) return;
+    var dev = (ev.target && ev.target.name) || "?";
+    var info = decode(d), now = new Date();
+    var time = now.toTimeString().slice(0, 8) + "." + ("00" + now.getMilliseconds()).slice(-3);
+    logRows.unshift({ time: time, dev: dev, hex: hex(d), text: info.text });
+    if (logRows.length > 300) logRows.pop();
+    var key = hex(d);
+    if (!summary[key]) summary[key] = { hex: key, info: info, n: 0, dev: dev };
+    summary[key].n++;
+    $("last").textContent = hex(d) + "  →  " + info.text;
+    if (guided.armed) {
+      if (!guided.items.length) guided.until = Date.now() + 700;
+      if (Date.now() <= guided.until) guided.items.push({ hex: key, text: info.text });
+    }
+    render();
+  }
+  setInterval(function () {
+    if (guided.armed && guided.items.length && Date.now() > guided.until) {
+      guided.data[guided.armed] = guided.items.slice();
+      var btn = document.querySelector('#guided [data-k="' + guided.armed + '"]');
+      btn.classList.remove("armed"); btn.classList.add("done"); btn.textContent = guided.armed + " ✓";
+      guided.armed = null; guided.items = [];
+    }
+  }, 150);
+  document.querySelectorAll("#guided button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      document.querySelectorAll("#guided button").forEach(function (x) { x.classList.remove("armed"); });
+      guided.armed = b.dataset.k; guided.items = []; b.classList.add("armed"); b.textContent = "Aperte o " + b.dataset.k + " no pedal…";
+    });
+  });
+
+  function render() {
+    $("log").innerHTML = logRows.slice(0, 80).map(function (r) {
+      return "<tr><td>" + r.time + "</td><td>" + r.dev.replace(/</g, "&lt;") + "</td><td>" + r.hex + "</td><td>" + r.text + "</td></tr>";
+    }).join("");
+    $("summary").innerHTML = Object.keys(summary).map(function (k) { return summary[k]; })
+      .sort(function (x, y) { return y.n - x.n; }).map(function (s) {
+        return "<tr><td>" + s.hex + "</td><td>" + s.info.type + "</td><td>" + s.info.ch + "</td><td>" + s.info.a + "</td><td>" + s.info.b + "</td><td>" + s.n + "</td></tr>";
+      }).join("");
+  }
+  $("btnClear").addEventListener("click", function () { logRows = []; summary = {}; $("last").textContent = "—"; render(); });
+
+  // ---------- relatório ----------
+  $("btnReport").addEventListener("click", function () {
+    var L = [];
+    L.push("RELATÓRIO MIDI — Chocolate");
+    L.push("Navegador: " + navigator.userAgent);
+    L.push("Web MIDI: " + (!!navigator.requestMIDIAccess) + " | Contexto seguro: " + window.isSecureContext);
+    L.push("Dispositivos:");
+    if (access) access.inputs.forEach(function (p) { L.push("  - " + p.name + " | " + (p.manufacturer || "?") + " | " + p.state + " | " + p.connection); });
+    else L.push("  (MIDI não ativado)");
+    L.push("");
+    L.push("Modo guiado (mensagens por botão):");
+    ["A", "B", "C", "D"].forEach(function (k) {
+      L.push("  " + k + ": " + (guided.data[k] ? guided.data[k].map(function (m) { return m.hex + " [" + m.text + "]"; }).join("  ;  ") : "(não gravado)"));
+    });
+    L.push("");
+    L.push("Resumo (ordem por contagem):");
+    Object.keys(summary).map(function (k) { return summary[k]; }).sort(function (x, y) { return y.n - x.n; }).forEach(function (s) {
+      L.push("  " + s.hex + " x" + s.n + " — " + s.info.text);
+    });
+    L.push("");
+    L.push("Últimas mensagens (da mais antiga para a mais nova):");
+    logRows.slice(0, 40).reverse().forEach(function (r) { L.push("  " + r.time + " " + r.hex + " — " + r.text); });
+    var txt = L.join("\n");
+    $("report").value = txt;
+    function done() { $("copied").style.display = "inline-block"; setTimeout(function () { $("copied").style.display = "none"; }, 2500); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, function () { $("report").select(); });
+    else { $("report").select(); try { document.execCommand("copy"); done(); } catch (e) { /* ignore */ } }
+  });
+})();
+</script>
+</body>
+</html>

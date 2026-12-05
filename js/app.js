@@ -371,8 +371,15 @@
     });
   });
   $("bulkAnotacao").addEventListener("keydown", tabKey);
-  $("bulkCancel").addEventListener("click", function () { $("bulkOverlay").classList.add("hidden"); });
-  $("bulkOverlay").addEventListener("click", function (ev) { if (ev.target === $("bulkOverlay")) $("bulkOverlay").classList.add("hidden"); });
+  function bulkDirty() {
+    return Array.prototype.some.call(document.querySelectorAll("#bulkForm input[type=checkbox]"), function (c) { return c.checked; });
+  }
+  function requestCloseBulk() {
+    if (bulkDirty() && !confirm("Cancelar a edição em massa? Nada será alterado.")) return;
+    $("bulkOverlay").classList.add("hidden");
+  }
+  $("bulkCancel").addEventListener("click", requestCloseBulk);
+  $("bulkOverlay").addEventListener("click", function (ev) { if (ev.target === $("bulkOverlay")) requestCloseBulk(); });
   $("bulkForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var ids = selIds(), ch = {}, on = {};
@@ -673,11 +680,25 @@
       $("songAnotacao").value = song.anotacao || "";
     }
     $("songModalOverlay").classList.remove("hidden");
+    songSnapOpen = songSnap();
     mdPreviewOn = false; refreshMdUi();
     autoGrow($("songAnotacao"), 0.35);
     setTimeout(function () { $(song ? "songAnotacao" : "songNome").focus(); }, 30);
   }
+  function songSnap() {
+    return ["songNome", "songBanda", "songAfinacao", "songQuemComeca", "songCategoria", "songNacional", "songAnotacao"]
+      .map(function (id) { return $(id).value; }).join("\u0001");
+  }
+  var songSnapOpen = "";
   function closeSongModal() { $("songModalOverlay").classList.add("hidden"); editingSongId = null; }
+  // fechar sem salvar: se houve alteração, pergunta antes (evita perder o que foi digitado)
+  function requestCloseSongModal() {
+    if (songSnap() !== songSnapOpen) {
+      var msg = editingSongId ? "Cancelar a edição? As alterações não salvas serão perdidas." : "Descartar esta música? O que você digitou será perdido.";
+      if (!confirm(msg)) return;
+    }
+    closeSongModal();
+  }
   function refreshAfterSongChange() {
     return loadBank().then(function () {
       setlist = setlist.filter(function (id) { return songsById[id] || isBrk(id); });
@@ -707,9 +728,12 @@
   }
   $("mdPreviewBtn").addEventListener("click", function () { mdPreviewOn = !mdPreviewOn; refreshMdUi(); if (!mdPreviewOn) $("songAnotacao").focus(); });
   $("songAnotacao").addEventListener("input", function () { autoGrow($("songAnotacao"), 0.35); refreshMdUi(); });
-  $("songCancelBtn").addEventListener("click", closeSongModal);
+  $("songCancelBtn").addEventListener("click", requestCloseSongModal);
   $("songModalOverlay").addEventListener("click", function (ev) {
-    if (ev.target === $("songModalOverlay")) closeSongModal();
+    if (ev.target === $("songModalOverlay")) requestCloseSongModal();
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && !$("songModalOverlay").classList.contains("hidden")) requestCloseSongModal();
   });
   $("songForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
@@ -810,9 +834,9 @@
       return parts.map(function (txt, pi) {
         playSlides.push({ id: id, part: pi, parts: parts.length, song: i });
         return '<article class="play-slide" data-id="' + escapeHtml(id) + '" data-part="' + pi + '">' +
-          '<div class="ps-num">' + String(i + 1).padStart(2, "0") +
-          (parts.length > 1 ? '<span class="ps-part">parte ' + (pi + 1) + "/" + parts.length + "</span>" : "") + "</div>" +
-          '<h2 class="ps-name">' + escapeHtml(s.nome) + "</h2>" +
+          '<h2 class="ps-title"><span class="ps-n">' + String(i + 1).padStart(2, "0") + '</span><span class="ps-sep">-</span>' +
+          '<span class="ps-name" title="' + escapeHtml(s.nome) + '">' + escapeHtml(s.nome) + "</span>" +
+          (parts.length > 1 ? '<span class="ps-part">' + (pi + 1) + "/" + parts.length + "</span>" : "") + "</h2>" +
           (s.banda ? '<div class="ps-band">' + escapeHtml(s.banda) + "</div>" : "") +
           '<div class="ps-chips">' + chips + "</div>" +
           '<div class="ps-note' + (txt && useMd(txt) ? " md" : "") + '">' + noteHtml(txt) + "</div>" +
@@ -884,6 +908,45 @@
     buildPlaySlides();
     jumpToSlide(slideIndexOf(keepId, keepPart));
   }
+  // ---- HUD (rodapé por cima): PC = mouse no rodapé; celular = toque na tela ----
+  var hudTimer = null, HUD_MS = 2800, HUD_ZONE_PX = 80;
+  function hudPinned() { return !$("playSettings").classList.contains("hidden"); }
+  function showHud() {
+    $("playHud").classList.add("show");
+    clearTimeout(hudTimer);
+    hudTimer = setTimeout(function () {
+      if (hudPinned()) { showHud(); return; }
+      $("playHud").classList.remove("show");
+    }, window.__HUD_MS || HUD_MS);
+  }
+  function hideHud() { clearTimeout(hudTimer); $("playHud").classList.remove("show"); }
+  (function wireHud() {
+    var scr = $("playScreen"), down = null;
+    scr.addEventListener("pointermove", function (ev) {
+      if (ev.pointerType !== "mouse") return;
+      var r = scr.getBoundingClientRect();
+      // mouse parado em cima de um botão/campo da música não chama o HUD (ele cobriria o botão)
+      if (ev.target.closest && ev.target.closest("button, textarea, input, select, .play-hud")) {
+        if (ev.target.closest(".play-hud")) showHud();
+        return;
+      }
+      if (ev.clientY >= r.bottom - HUD_ZONE_PX) showHud();
+    });
+    scr.addEventListener("pointerdown", function (ev) {
+      down = ev.pointerType === "mouse" ? null : { x: ev.clientX, y: ev.clientY, t: Date.now() };
+    });
+    scr.addEventListener("pointerup", function (ev) {
+      if (!down || ev.pointerType === "mouse") return;
+      var d = down; down = null;
+      if (Math.abs(ev.clientX - d.x) > 10 || Math.abs(ev.clientY - d.y) > 10 || Date.now() - d.t > 600) return;
+      if (ev.target.closest && ev.target.closest("button, textarea, input, select, label, .play-hud")) return;
+      if ($("playHud").classList.contains("show") && !hudPinned()) hideHud(); else showHud();
+    });
+    scr.addEventListener("pointercancel", function () { down = null; });
+    $("playHud").addEventListener("click", function () { if (!scr.classList.contains("hidden")) showHud(); });
+    $("playHud").addEventListener("input", function () { showHud(); });
+  })();
+
   function openPlay(startId) {
     if (!setSongs().length) { alert("Adicione músicas ao repertório antes de dar play."); return; }
     hidePopup();
@@ -891,11 +954,13 @@
     buildPlaySlides();
     $("playScreen").classList.remove("hidden");
     jumpToSlide(startId ? slideIndexOf(startId, 0) : 0);
+    showHud();
     requestWake();
   }
   function closePlay() {
     $("playScreen").classList.add("hidden");
     setPlaySettingsOpen(false);
+    hideHud();
     releaseWake();
   }
   var playTarget = 0, playLastScroll = 0;
